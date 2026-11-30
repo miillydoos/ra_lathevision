@@ -87,9 +87,14 @@ export function criarComponentesUI({ selecao, focar, aoAbrirGrandeza }) {
     dica.hidden = false;
     document.body.style.cursor = "pointer";
   });
+  // a dica fica 12 px abaixo e à direita do ponteiro (CSS); perto da borda da tela, passa para o outro lado
   window.addEventListener("pointermove", (e) => {
-    dica.style.left = e.clientX + "px";
-    dica.style.top = e.clientY + "px";
+    const w = dica.hidden ? 0 : dica.offsetWidth;
+    const h = dica.hidden ? 0 : dica.offsetHeight;
+    const x = e.clientX + 12 + w > window.innerWidth - 4 ? e.clientX - w - 24 : e.clientX;
+    const y = e.clientY + 12 + h > window.innerHeight - 4 ? e.clientY - h - 24 : e.clientY;
+    dica.style.left = x + "px";
+    dica.style.top = y + "px";
   });
 
   return { focarComponente };

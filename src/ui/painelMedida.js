@@ -7,11 +7,17 @@ import { htmlEstado, tempoRelativo, textoEstatisticas, textoIdade, textoLimites,
 
 // Painel com os dados de uma medição, ao lado do sensor trazido para a frente da tela (vitrineSensor.js e a
 // caixa de monitoramento): valor atual, estado, gráfico da janela recente, mín / média / máx, o que o sensor
-// faz, o ponto medido e os limites. No celular fica preso embaixo da tela, e o sensor sobe para o espaço livre.
+// faz, o ponto medido e os limites. No celular fica preso embaixo da tela, e o sensor sobe para o espaço livre;
+// com o celular deitado fica à direita, e o sensor vai para o espaço da esquerda.
 // O painel entra deslizando quando o objeto termina de chegar (revelar) e sai do mesmo jeito.
 
 const VAO = 20; // px entre o sensor e o painel
-const celular = () => window.matchMedia("(max-width: 900px)").matches;
+// as mesmas consultas do style.css e de layoutPaineis.js
+const celular = () => window.matchMedia("(max-width: 900px), (max-height: 500px) and (pointer: coarse)").matches;
+const celularDeitado = () =>
+  window
+    .matchMedia("(max-height: 500px) and (orientation: landscape) and (max-width: 900px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse)")
+    .matches;
 
 export function criarPainelMedida({ fluxo, config, aoFechar }) {
   const el = document.createElement("section");
@@ -199,7 +205,15 @@ export function enquadrarAoLado({ scene, camera, raio, painel }) {
   let diametro = Math.min(0.58 * ch, 0.42 * cw);
   if (painel?.visivel) {
     const m = painel.medidas;
-    if (celular()) {
+    if (celularDeitado()) {
+      // painel à direita, na altura toda: o objeto fica no espaço da esquerda, entre a barra de cima e as abas
+      const topo = m.topoLivre;
+      const base = document.querySelector(".barra-abas")?.getBoundingClientRect().top || ch;
+      const livre = cw - m.largura - 16;
+      cx = livre / 2;
+      cy = (topo + base) / 2;
+      diametro = Math.max(80, Math.min(0.85 * (base - topo), 0.85 * livre));
+    } else if (celular()) {
       const topo = m.topoLivre;
       const base = ch - m.baseInferior - m.altura; // topo do painel, preso embaixo
       cx = cw / 2;

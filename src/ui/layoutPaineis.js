@@ -1,7 +1,8 @@
 import { Camera } from "@babylonjs/core";
 import { svgIcone } from "../util/icones.js";
 
-const CONSULTA_CELULAR = "(max-width: 900px)";
+// celular: tela estreita ou, deitado, baixa e com toque (igual às regras do style.css)
+export const CONSULTA_CELULAR = "(max-width: 900px), (max-height: 500px) and (pointer: coarse)";
 
 /**
  * Painéis recolhíveis (só interface; não muda a lógica do app).

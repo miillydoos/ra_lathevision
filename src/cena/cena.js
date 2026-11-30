@@ -26,7 +26,8 @@ export const CONFIG_CENA = {
 };
 
 export function criarCena(canvas) {
-  const engine = new Engine(canvas, true, { stencil: true, xrCompatible: true }, true);
+  // acompanha a densidade da tela, até 2× (celulares de 3× pesariam sem ganho visível)
+  const engine = new Engine(canvas, true, { stencil: true, xrCompatible: true, limitDeviceRatio: 2 }, true);
   const scene = new Scene(engine);
   // O glTF é destro (right-handed); usar o mesmo sistema evita conversões de coordenadas.
   scene.useRightHandedSystem = true;
