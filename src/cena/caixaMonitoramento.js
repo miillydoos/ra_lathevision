@@ -22,62 +22,70 @@ import { criarPainelMedida, enquadrarAoLado } from "../ui/painelMedida.js";
 import { criarDestaque, curvas, pontoDoVoo } from "./destaque.js";
 import { criarEmissor } from "../util/emissor.js";
 
-// Caixa do sistema de monitoramento (SENAI São Carlos), apoiada no tampo do cabeçote, na frente (lado do
-// operador, acima do painel de comandos). Modelada a partir das fotos da caixa real: corpo cinza impresso em
-// 3D, tampa prateada com os dizeres em baixo-relevo e o LCD 16×2 (que mostra as leituras); dentro, a placa com
-// o ESP32-C3 Super Mini, o MPU-6050, o módulo de termopar HW-550 (MAX6675), dois optoacopladores, os bornes e
-// os cabos. Os cabos chegam por um eletroduto corrugado curto até o prensa-cabo do tampo, logo acima da caixa
-// de engrenagens: de lá descem até a canaleta dos sensores (ver compartimentos.js).
-// Clicar nela (ou no balão da vibração) traz a caixa para a frente da tela com a tampa aberta (virada para o
-// lado, presa pelo cabo de 4 vias do LCD) e o painel com os dados da vibração ao lado, com os efeitos da vista de
-// perto (destaque.js: arco no voo, pulo e onda na chegada, foco de luz e zoom da cena de trás); arrastar gira
-// (com inércia), a roda aproxima, e Esc, um clique fora ou outro clique nela a devolvem.
-// Coordenadas em metros; no local da caixa X = largura, Y = altura (tampa em +Y) e Z = comprimento.
-// Apoiada no torno, a caixa fica girada `giro` em Y: +X do local aponta para -Z do mundo e +Z do local para
-// +X do mundo, e assim os dizeres ficam legíveis para o operador (em +Z, de frente para a máquina) e a entrada
-// dos cabos (-Z do local) fica do lado da caixa de engrenagens (-X). Na frente da tela, Z vai para a direita e
-// X para cima.
+// Caixa do sistema de monitoramento (SENAI São Carlos), presa num cano vertical que sai do tampo do cabeçote,
+// virada para o operador. Modelada a partir da foto da caixa real: caixa impressa em 3D em PLA cinza com
+// brilho, quatro parafusos na tampa, o LCD 16×2 em cima (mostra as leituras) e, embaixo, uma janela que deixa
+// ver a placa do módulo IoT com o ESP32-C3 Super Mini, o MPU-6050 (em cima, à esquerda), os resistores, o
+// capacitor, o borne do SCT-013 e os conectores dos sensores. Os cabos dos sensores chegam por uma malha
+// trançada preta que sobe do prensa-cabo do tampo e entra pela lateral esquerda; o cabo do SCT-013 sai por
+// baixo, à direita.
+// Clicar nela (ou no balão da vibração) traz a caixa para a frente da tela com a tampa aberta (virada para
+// cima, presa pelo cabo de 4 vias do LCD) e o painel com os dados da vibração ao lado, com os efeitos da vista
+// de perto (destaque.js: arco no voo, pulo e onda na chegada, foco de luz e zoom da cena de trás); arrastar
+// gira (com inércia), a roda aproxima, e Esc, um clique fora ou outro clique nela a devolvem.
+// Coordenadas em metros. No local da caixa: X = altura da frente (LCD em +X), Y = fundura (face de trás em
+// Y = 0, encostada no cano; tampa em +Y) e Z = largura (direita em +Z). Presa no cano, +X aponta para cima,
+// +Y para o operador (+Z do mundo) e +Z para a direita dele (+X do mundo); na frente da tela é igual: X para
+// cima, Y para quem olha e Z para a direita.
+const TOPO_CABECOTE = 1.328; // y do tampo do cabeçote
+
+/**
+ * Centro do prensa-cabo do tampo do cabeçote, em coordenadas do mundo (na face do tampo). Por baixo dele, o
+ * feixe de cabos dos sensores sobe da canaleta da caixa de engrenagens (compartimentos.js); por cima, a malha
+ * trançada sobe até a lateral da caixa.
+ */
+export const PRENSA_CABO_TAMPO = [-1.3625, TOPO_CABECOTE, 0.268];
+
 export const CAIXA = {
-  posicao: [-1.255, 1.328, 0.26], // centro da base, no tampo do cabeçote (y = 1,328); canto -X / +Z
-  giro: Math.PI / 2, // em torno de Y, apoiada no torno
-  largura: 0.095,
-  altura: 0.055,
-  comprimento: 0.155,
+  posicao: [-1.2835, 1.448, 0.244], // centro da face de trás, encostada no cano (no mundo)
+  altura: 0.1, // X local
+  largura: 0.088, // Z local
+  fundura: 0.048, // Y local, sem a tampa
   parede: 0.0028,
   tampa: 0.003,
-  anguloTampa: -0.96 * Math.PI, // aberta: vira sobre a borda +X e fica ao lado, com o lado de dentro para cima
+  anguloTampa: -0.96 * Math.PI, // aberta: vira sobre a borda de cima e fica acima, com o lado de dentro à vista
   giroInicial: [-0.38, 0], // inclinação (rad) na frente da tela: em torno do eixo horizontal e do vertical
 };
 
-const { largura: W, altura: H, comprimento: L, parede: E, tampa: T } = CAIXA;
+const { altura: W, largura: L, fundura: H, parede: E, tampa: T } = CAIXA;
 const DURACAO_ABRIR = 1.1; // s
 const DURACAO_FECHAR = 0.75;
 const PULO = 0.06; // a caixa cresce 6% e volta, ao terminar de abrir
 const PX_POR_M = 4000; // resolução das texturas desenhadas (4 px/mm)
-const RAIO_ABERTA = 1.05 * W; // m: caixa com a tampa aberta ao lado (2 W na vertical da tela), para o enquadramento
+const PX_POR_M_PLACAS = 12000; // placas com letreiro pequeno
+const RAIO_ABERTA = 1.05 * W; // m: caixa com a tampa aberta acima (2 W na vertical da tela), para o enquadramento
 
-// Posição dentro da caixa a partir da foto da caixa aberta: u = fração da largura interna (-X → +X),
-// v = fração do comprimento interno (-Z, lado da entrada dos cabos → +Z).
-const px = (u) => -W / 2 + E + u * (W - 2 * E);
-const pz = (v) => -L / 2 + E + v * (L - 2 * E);
-const Y_PLACA = E + 0.0018; // face de cima da placa branca
-const MPU = { u: 0.235, v: 0.505, y: Y_PLACA + 0.0085 }; // MPU-6050 (o sensor de vibração), sobre a barra de pinos
-const X_FURO = px(0.41); // furo dos cabos na parede -Z (com prensa-cabo)
-const Y_FURO = 0.03;
-const Z_PRENSA_CABO = -L / 2 - 0.03; // prensa-cabo no tampo, atrás da parede -Z, alinhado com o furo dos cabos
+// presa no cano: X local para cima, Y para o operador (+Z do mundo), Z para a direita dele (+X do mundo)
+const ROTACAO_REPOUSO = Quaternion.RotationQuaternionFromAxis(new Vector3(0, 1, 0), new Vector3(0, 0, 1), new Vector3(1, 0, 0));
+/** Ponto do mundo em coordenadas locais da caixa no lugar (vale para a rotação acima). */
+const paraLocal = ([x, y, z]) => [y - CAIXA.posicao[1], z - CAIXA.posicao[2], x - CAIXA.posicao[0]];
+
+// janela da tampa (local X de baixo e de cima, meia largura em Z), medida na foto
+const JANELA = { baixo: -0.0409, cima: 0.002, z: 0.0353 };
+const Y_PLACA = E + 0.0046; // face de cima da placa branca (sobre espaçadores)
+const PLACA = { x: -0.0215, z: 0.0127, altura: 0.033, largura: 0.0382 }; // placa do módulo IoT
+const ESP = { x: -0.0197, z: 0.0124 }; // ESP32-C3 Super Mini, USB-C para cima
+const MPU = { x: -0.001, z: -0.0214, y: E + 0.0065 }; // MPU-6050 (o sensor de vibração), pinos em baixo
+const X_FURO = -0.004; // furo da malha dos cabos na parede da esquerda (-Z), com prensa-cabo
+const Y_FURO = PRENSA_CABO_TAMPO[2] - CAIXA.posicao[2]; // na mesma vertical do prensa-cabo do tampo
+const SCT = { y: 0.018, z: 0.0265 }; // furo do cabo do SCT-013 na parede de baixo
+const R_CANO = 0.0107; // cano de 1/2"
+const Y_CANO = -(R_CANO + 0.002); // centro do cano, atrás da caixa
+const X_TAMPO = TOPO_CABECOTE - CAIXA.posicao[1]; // tampo do cabeçote, no X local
+const DISPLAY = { x: -0.0148, z: 0.001 }; // conector do LCD na placa (4 vias na vertical)
 
 /**
- * Centro do prensa-cabo do tampo do cabeçote, em coordenadas do mundo (na face do tampo). Por baixo dele, o
- * feixe de cabos dos sensores sobe da canaleta da caixa de engrenagens.
- */
-export const PRENSA_CABO_TAMPO = (() => {
-  const local = new Vector3(X_FURO, 0, Z_PRENSA_CABO);
-  const p = Vector3.TransformCoordinates(local, Matrix.RotationY(CAIXA.giro)).addInPlace(new Vector3(...CAIXA.posicao));
-  return [p.x, p.y, p.z];
-})();
-
-/**
- * Caixa clicável no tampo do cabeçote. Emite "estado" (aberta na frente da tela ou não).
+ * Caixa clicável presa no cano do cabeçote. Emite "estado" (aberta na frente da tela ou não).
  * Chamar depois de criarSelecao (registra os cliques nela).
  */
 export function criarCaixaMonitoramento({ scene, camera, selecao, fluxo, config }) {
@@ -99,25 +107,23 @@ export function criarCaixaMonitoramento({ scene, camera, selecao, fluxo, config 
   const cabo = criarCaboLcd(scene, raiz, pecas);
 
   raiz.position.set(...CAIXA.posicao);
-  raiz.rotationQuaternion = Quaternion.RotationAxis(Axis.Y, CAIXA.giro);
+  raiz.rotationQuaternion = ROTACAO_REPOUSO.clone();
   const malhas = raiz.getChildMeshes(false);
   const chamada = criarChamadaVibracao(scene, raiz); // fora de `malhas`: não é clicável nem muda de grupo
-  // com a caixa pousada no torno, o balão da vibração fica acima dela (grande e vermelho, como os dos outros
+  // com a caixa no lugar, o balão da vibração fica acima dela (grande e vermelho, como os dos outros
   // sensores); clicar nele traz a caixa para a frente da tela
-  const topoCaixa = new Vector3(CAIXA.posicao[0], CAIXA.posicao[1] + H, CAIXA.posicao[2]);
+  const topoCaixa = new Vector3(CAIXA.posicao[0], CAIXA.posicao[1] + W / 2, CAIXA.posicao[2] + H + T);
   const balao = criarBalao(scene, { nome: "caixaMonitoramento_vibracao", ancora: topoCaixa.add(new Vector3(0, 0.1, 0)) });
   const linhaBalao = MeshBuilder.CreateLines("caixaMonitoramento_linhaBalao", { points: [balao.ancora, topoCaixa] }, scene);
   linhaBalao.color = new Color3(1, 0.35, 0.35);
   linhaBalao.isPickable = false;
   let balaoVisivel = true; // botão de rótulos do painel de RV
 
-  // prensa-cabo no tampo do cabeçote, onde chega o eletroduto (fica no torno quando a caixa sai do lugar)
+  // cano, abraçadeiras, prensa-cabos do tampo e cabos de fora: ficam no torno quando a caixa sai do lugar
   const base = new TransformNode("caixaMonitoramento_base", scene);
   base.position.set(...CAIXA.posicao);
-  base.rotationQuaternion = raiz.rotationQuaternion.clone();
-  const pretoPrensa = pecas.material("#1b1d20", { rugosidade: 0.45 });
-  pecas.cilindro(base, 0.017, 0.003, pretoPrensa, [X_FURO, 0.0015, Z_PRENSA_CABO], "y", 6).isPickable = false;
-  pecas.cilindro(base, 0.0135, 0.0075, pretoPrensa, [X_FURO, 0.00375, Z_PRENSA_CABO]).isPickable = false;
+  base.rotationQuaternion = ROTACAO_REPOUSO.clone();
+  montarSuporte(pecas, base);
 
   // luz só da caixa, vinda do lado de quem olha: acende enquanto ela está na frente da tela
   const luz = new HemisphericLight("luzCaixaMonitoramento", new Vector3(0, 1, 0), scene);
@@ -144,10 +150,10 @@ export function criarCaixaMonitoramento({ scene, camera, selecao, fluxo, config 
       titulo: "Sistema de monitoramento",
       subtitulo: "Sensor de vibração: acelerômetro MPU-6050",
       descricao:
-        "ESP32-C3 com o acelerômetro MPU-6050 (o sensor de vibração, a placa azul de baixo), o módulo de termopar HW-550 (MAX6675), dois optoacopladores e os bornes dos sensores. Na tampa, o LCD 16×2 mostra as leituras.",
+        "Placa do módulo IoT com o ESP32-C3, o acelerômetro MPU-6050 (o sensor de vibração, a placa azul em cima, à esquerda), o borne do SCT-013 e os conectores do MAX6675 e do encoder. Na tampa, o LCD 16×2 mostra as leituras.",
     });
 
-  // ---------- estado: k = 0 apoiada no torno, 1 aberta na frente da tela
+  // ---------- estado: k = 0 presa no cano, 1 aberta na frente da tela
   let k = 0;
   let alvo = 0;
   let kAplicado = -1;
@@ -163,7 +169,7 @@ export function criarCaixaMonitoramento({ scene, camera, selecao, fluxo, config 
     malhas,
   };
   for (const m of malhas) {
-    m.enablePointerMoveEvents = true; // sem isto o "move" atravessa a caixa e mostra a dica da porta do painel atrás
+    m.enablePointerMoveEvents = true; // sem isto o "move" atravessa a caixa e mostra a dica do que está atrás
     selecao.registrarClicavel(m, () => alternar(), dica);
   }
   selecao.registrarClicavel(balao.malha, () => abrir(), dica);
@@ -232,7 +238,7 @@ export function criarCaixaMonitoramento({ scene, camera, selecao, fluxo, config 
       Vector3.TransformNormal(paraCamera, r),
       Vector3.TransformNormal(direita, r),
     );
-    // gira em torno do centro do conjunto (caixa + tampa aberta), não da base
+    // gira em torno do centro do conjunto (caixa + tampa aberta), não da face de trás
     const escala = destaque.zoom;
     new Vector3((W / 2) * kTampa, H / 2, 0).scale(escala).rotateByQuaternionToRef(rotacao, tmp.deslocamento);
     const posicao = tmp.centro.subtract(tmp.deslocamento);
@@ -250,7 +256,7 @@ export function criarCaixaMonitoramento({ scene, camera, selecao, fluxo, config 
     kAplicado = k;
     destaque.passo(dt);
 
-    // sobre o torno: desenho normal; fora dele, por cima de tudo (inclusive dos rótulos)
+    // no cano: desenho normal; fora dele, por cima de tudo (inclusive dos rótulos)
     const g = k > 0 ? 2 : 0;
     if (g !== grupo) {
       grupo = g;
@@ -288,9 +294,9 @@ export function criarCaixaMonitoramento({ scene, camera, selecao, fluxo, config 
     }
   });
 
-  // ---------- LCD: leituras atuais, em páginas (como no firmware)
+  // ---------- LCD: leituras atuais, em páginas (como no firmware: "Corrente: 0.5 A" / "Vibra: 0.21 mm/s")
   const PAGINAS = [
-    [["Vibr", "vibracao", "mm/s"], ["Corr", "corrente", "A"]],
+    [["Corrente", "corrente", "A"], ["Vibra", "vibracao", "mm/s"]],
     [["Oleo", "oleo", "%"], ["Rot", "rotacao", "rpm"]],
   ];
   function textoLcd(id) {
@@ -303,8 +309,8 @@ export function criarCaixaMonitoramento({ scene, camera, selecao, fluxo, config 
     if (!item) return "SENAI Sao Carlos";
     const [rotulo, id, unidade] = item;
     const valor = textoLcd(id);
-    const fim = valor + (valor === "--" || valor === "OK" || valor === "BAIXO" ? "" : unidade);
-    return rotulo.padEnd(Math.max(rotulo.length + 1, 16 - fim.length)) + fim;
+    const fim = valor === "--" || valor === "OK" || valor === "BAIXO" ? valor : `${valor} ${unidade}`;
+    return `${rotulo}: ${fim}`.slice(0, 16);
   }
   const atualizarLcd = () => {
     const pagina = PAGINAS[Math.floor(performance.now() / 3000) % PAGINAS.length];
@@ -359,6 +365,8 @@ function criarPecas(scene) {
     }
     return materiais.get(chave);
   };
+  // PLA cinza com glitter (corpo e tampa)
+  let glitter = null;
   const posicionar = (m, pai, mat, [x, y, z]) => {
     m.material = mat;
     m.parent = pai;
@@ -368,6 +376,21 @@ function criarPecas(scene) {
   return {
     scene,
     material,
+    get glitter() {
+      if (!glitter) {
+        const tex = new DynamicTexture("tex_caixaMonitoramento_glitter", { width: 512, height: 512 }, scene, true);
+        const ctx = tex.getContext();
+        ctx.fillStyle = "#8e9399";
+        ctx.fillRect(0, 0, 512, 512);
+        ruido(ctx, 512, 512, 14000, ["rgba(255,255,255,0.75)", "rgba(55,58,64,0.5)", "rgba(205,210,218,0.6)"]);
+        tex.update();
+        glitter = new PBRMaterial("caixaMonitoramento_glitter", scene);
+        glitter.albedoTexture = tex;
+        glitter.metallic = 0.25;
+        glitter.roughness = 0.5;
+      }
+      return glitter;
+    },
     bloco: (pai, [w, h, d], mat, pos) =>
       posicionar(MeshBuilder.CreateBox("caixaMonitoramento_peca", { width: w, height: h, depth: d }, scene), pai, mat, pos),
     /** cilindro com o eixo em x, y ou z */
@@ -377,18 +400,19 @@ function criarPecas(scene) {
       if (eixo === "z") m.rotation.x = Math.PI / 2;
       return posicionar(m, pai, mat, pos);
     },
-    /** cabo passando pelos pontos (curva suave) */
-    cabo(pai, pontos, raio, mat) {
+    /** cabo passando pelos pontos (curva suave); `raio` pode ser uma função (radiusFunction) */
+    cabo(pai, pontos, raio, mat, nome = "caixaMonitoramento_cabo") {
       const caminho = Curve3.CreateCatmullRomSpline(pontos.map((p) => new Vector3(...p)), 8).getPoints();
-      const m = MeshBuilder.CreateTube("caixaMonitoramento_cabo", { path: caminho, radius: raio, tessellation: 10, cap: Mesh.CAP_ALL }, scene);
+      const opcoes = typeof raio === "function" ? { radiusFunction: raio } : { radius: raio };
+      const m = MeshBuilder.CreateTube(nome, { path: caminho, ...opcoes, tessellation: 10, cap: Mesh.CAP_ALL }, scene);
       m.material = mat;
       m.parent = pai;
       return m;
     },
     /** imagem desenhada em canvas numa face voltada para +Y: topo do desenho em +X, direita em +Z */
-    adesivo(pai, nome, [comprimento, largura], pos, desenhar, { brilho = false, metal = 0, rugosidade = 0.55 } = {}) {
-      const w = Math.round(comprimento * PX_POR_M);
-      const h = Math.round(largura * PX_POR_M);
+    adesivo(pai, nome, [comprimento, largura], pos, desenhar, { brilho = false, metal = 0, rugosidade = 0.55, pxPorM = PX_POR_M } = {}) {
+      const w = Math.round(comprimento * pxPorM);
+      const h = Math.round(largura * pxPorM);
       const tex = new DynamicTexture(`tex_${nome}`, { width: w, height: h }, scene, true);
       const ctx = tex.getContext();
       // o plano fica com a largura em -Z: desenha invertido na horizontal para a direita do desenho cair em +Z
@@ -421,7 +445,7 @@ function criarPecas(scene) {
 }
 
 function montarCorpo(p, raiz) {
-  const cinza = p.material("#83888e", { rugosidade: 0.62 });
+  const cinza = p.glitter;
   const furo = p.material("#141618", { rugosidade: 0.9 });
   const branco = p.material("#e8e6df", { rugosidade: 0.7 });
   const verde = p.material("#2aa64b", { rugosidade: 0.45 });
@@ -430,38 +454,38 @@ function montarCorpo(p, raiz) {
   const azul = p.material("#1f56b8", { rugosidade: 0.45 });
   const bege = p.material("#cfae7c", { rugosidade: 0.6 });
   const caboBranco = p.material("#eceae4", { rugosidade: 0.5 });
-  const caboPreto = p.material("#141619", { rugosidade: 0.5 });
-  const cores = ["#d23b2a", "#141619", "#f0c419", "#2e9e48"].map((c) => p.material(c, { rugosidade: 0.5 }));
+  const caboCinza = p.material("#8b9096", { rugosidade: 0.5 });
+  const fio = (hex) => p.material(hex, { rugosidade: 0.5 });
+  const cores = ["#d23b2a", "#141619", "#f0c419", "#2e9e48"].map(fio);
 
   // corpo: fundo, paredes e torres dos parafusos da tampa nos cantos
   p.bloco(raiz, [W, E, L], cinza, [0, E / 2, 0]);
   for (const s of [-1, 1]) {
     p.bloco(raiz, [E, H - E, L], cinza, [s * (W / 2 - E / 2), E + (H - E) / 2, 0]);
     p.bloco(raiz, [W - 2 * E, H - E, E], cinza, [0, E + (H - E) / 2, s * (L / 2 - E / 2)]);
-    for (const t of [-1, 1]) {
-      const x = s * (W / 2 - 0.0058);
-      const z = t * (L / 2 - 0.0058);
-      p.cilindro(raiz, 0.0078, H - E, cinza, [x, E + (H - E) / 2, z]);
-      p.cilindro(raiz, 0.0026, 0.0004, furo, [x, H + 0.0001, z]);
-    }
+    for (const t of [-1, 1]) p.cilindro(raiz, 0.0075, H - E, cinza, [s * (W / 2 - 0.0045), E + (H - E) / 2, t * (L / 2 - 0.0045)]);
   }
-  // furos nas paredes: entrada dos cabos (-Z), lateral (+X) e fundo (+Z)
-  p.cilindro(raiz, 0.011, E + 0.0006, furo, [px(0.41), 0.03, -L / 2 + E / 2], "z");
-  p.cilindro(raiz, 0.0085, E + 0.0006, furo, [W / 2 - E / 2, 0.035, pz(0.41)], "x");
-  p.cilindro(raiz, 0.01, E + 0.0006, furo, [px(0.5), 0.022, L / 2 - E / 2], "z");
+  // suporte atrás, encostado no cano
+  p.bloco(raiz, [0.06, 0.002, 0.026], cinza, [0, -0.001, 0]);
+  // furos: malha dos cabos (parede da esquerda) e cabo do SCT-013 (parede de baixo)
+  p.cilindro(raiz, 0.011, E + 0.0006, furo, [X_FURO, Y_FURO, -L / 2 + E / 2], "z");
+  p.cilindro(raiz, 0.0065, E + 0.0006, furo, [-W / 2 + E / 2, SCT.y, SCT.z], "x");
 
-  // placa branca (com a aba por onde chegam os cabos) e dois parafusos
-  const retangulo = (u0, u1, v0, v1, y, h, mat) =>
-    p.bloco(raiz, [px(u1) - px(u0), h, pz(v1) - pz(v0)], mat, [(px(u0) + px(u1)) / 2, y + h / 2, (pz(v0) + pz(v1)) / 2]);
-  retangulo(0.21, 0.68, 0.17, 0.64, E, Y_PLACA - E, branco);
-  retangulo(0.25, 0.55, 0.03, 0.17, E, Y_PLACA - E, branco);
-  for (const [u, v] of [[0.25, 0.615], [0.4, 0.06]]) p.cilindro(raiz, 0.0052, 0.0012, metal, [px(u), Y_PLACA + 0.0006, pz(v)]);
+  // placa branca do módulo IoT, sobre espaçadores, com três parafusos
+  const yEspacador = (Y_PLACA - 0.0016 - E) / 2 + E;
+  const parafusos = [[-0.0079, -0.0035], [-0.0076, 0.0289], [-0.0362, 0.0289]];
+  for (const [x, z] of parafusos) {
+    p.cilindro(raiz, 0.004, Y_PLACA - 0.0016 - E, preto, [x, yEspacador, z]);
+    p.cilindro(raiz, 0.0035, 0.0012, metal, [x, Y_PLACA + 0.0006, z]);
+  }
+  p.bloco(raiz, [PLACA.altura, 0.0016, PLACA.largura], branco, [PLACA.x, Y_PLACA - 0.0008, PLACA.z]);
+  p.adesivo(raiz, "caixaMonitoramento_placa", [PLACA.largura, PLACA.altura], [PLACA.x, Y_PLACA + 0.00012, PLACA.z], desenharPlaca, {
+    pxPorM: PX_POR_M_PLACAS,
+  });
 
   // bornes de 2 vias (passo de 5,08 mm); `sentido` = lado por onde entram os fios. Devolve as duas entradas.
   const SENTIDOS = { "-x": [-1, 0, 0], "+x": [1, 0, 0], "-z": [0, 0, -1], "+z": [0, 0, 1] };
-  function borne(u, v, sentido, { passo = 0.00508, altura = 0.0098, y0 = Y_PLACA } = {}) {
-    const x = px(u);
-    const z = pz(v);
+  function borne(x, z, sentido, { passo = 0.00508, altura = 0.0098, y0 = Y_PLACA } = {}) {
     const emX = sentido[1] === "x";
     const fundura = 0.0076;
     p.bloco(raiz, emX ? [fundura, altura, 2 * passo] : [2 * passo, altura, fundura], verde, [x, y0 + altura / 2, z]);
@@ -474,120 +498,177 @@ function montarCorpo(p, raiz) {
       return ponto;
     });
   }
-  const topo = [...borne(0.365, 0.2, "-z"), ...borne(0.515, 0.2, "-z")];
-  const esquerda = [...borne(0.27, 0.285, "-x"), ...borne(0.27, 0.355, "-x")];
-  borne(0.62, 0.29, "+x");
-  borne(0.62, 0.36, "+x");
-  const alimentacao = borne(0.6, 0.585, "+z");
-
-  // optoacopladores (DIP-4) com o resistor de cada um e os jumpers
-  for (const v of [0.265, 0.34]) {
-    p.bloco(raiz, [0.0065, 0.0035, 0.0046], preto, [px(0.385), Y_PLACA + 0.0021, pz(v)]);
-    for (const s of [-1, 1]) for (const t of [-1, 1]) p.bloco(raiz, [0.0006, 0.0012, 0.0012], metal, [px(0.385) + s * 0.00127, Y_PLACA + 0.0006, pz(v) + t * 0.0026]);
-    p.cilindro(raiz, 0.0022, 0.0062, bege, [px(0.385), Y_PLACA + 0.0013, pz(v - 0.035)], "x", 12);
+  // conector Dupont preto de n vias; `sentido` = lado por onde entram os fios. Devolve as entradas.
+  function conector(x, y, z, n, sentido, comprimento = 0.0085) {
+    const passo = 0.00254;
+    const [sx, sy, sz] = { "-x": [-1, 0, 0], "-z": [0, 0, -1], "+y": [0, 1, 0] }[sentido];
+    // as vias ficam enfileiradas em Z (fios por -x) ou em X (fios por -z ou +y)
+    const emZ = sentido === "-x";
+    const tam = emZ ? [0.0025, comprimento, n * passo] : sentido === "-z" ? [n * passo, 0.0025, comprimento] : [n * passo, comprimento, 0.0025];
+    p.bloco(raiz, tam, preto, [x, y, z]);
+    return Array.from({ length: n }, (_, i) => {
+      const d = (i - (n - 1) / 2) * passo;
+      const base = emZ ? [x, y - comprimento / 2 + 0.003, z + d] : [x - d, y, z];
+      return [base[0] + sx * (tam[0] / 2 + 0.0002), base[1] + sy * (tam[1] / 2 + 0.0002), base[2] + sz * (tam[2] / 2 + 0.0002)];
+    });
   }
-  for (const u of [0.462, 0.478]) p.cilindro(raiz, 0.0007, 0.009, metal, [px(u), Y_PLACA + 0.0004, pz(0.305)], "z", 6);
 
-  // ESP32-C3 Super Mini (USB-C para +X)
+  // ESP32-C3 Super Mini (USB-C para +X), com as barras de pinos
   const yEsp = Y_PLACA + 0.0026;
-  p.bloco(raiz, [0.0225, 0.0012, 0.018], preto, [px(0.505), yEsp, pz(0.435)]);
-  for (const s of [-1, 1]) p.bloco(raiz, [0.0203, 0.0022, 0.0025], preto, [px(0.505), Y_PLACA + 0.0011, pz(0.435) + s * 0.0075]);
-  p.adesivo(raiz, "caixaMonitoramento_esp32", [0.018, 0.0225], [px(0.505), yEsp + 0.00061, pz(0.435)], desenharEsp32);
-  p.bloco(raiz, [0.0074, 0.0032, 0.009], metal, [px(0.505) + 0.0225 / 2 - 0.0027, yEsp + 0.0022, pz(0.435)]);
-  for (const s of [-1, 1]) p.bloco(raiz, [0.0034, 0.0014, 0.0024], branco, [px(0.505) + 0.0045, yEsp + 0.0013, pz(0.435) + s * 0.005]);
+  p.bloco(raiz, [0.0225, 0.0012, 0.018], preto, [ESP.x, yEsp, ESP.z]);
+  for (const s of [-1, 1]) p.bloco(raiz, [0.0203, 0.0022, 0.0025], preto, [ESP.x, Y_PLACA + 0.0011, ESP.z + s * 0.0075]);
+  p.adesivo(raiz, "caixaMonitoramento_esp32", [0.018, 0.0225], [ESP.x, yEsp + 0.00061, ESP.z], desenharEsp32, { pxPorM: PX_POR_M_PLACAS });
+  p.bloco(raiz, [0.0074, 0.0032, 0.009], metal, [ESP.x + 0.0225 / 2 - 0.0027, yEsp + 0.0022, ESP.z]);
+  for (const s of [-1, 1]) p.bloco(raiz, [0.0034, 0.0014, 0.0024], branco, [ESP.x + 0.0045, yEsp + 0.0013, ESP.z + s * 0.005]);
 
-  // MPU-6050 (GY-521), sobre a barra de pinos na borda +X; passa da borda da placa
-  const yMpu = MPU.y;
-  p.bloco(raiz, [0.016, 0.0016, 0.021], azul, [px(MPU.u), yMpu, pz(MPU.v)]);
-  p.bloco(raiz, [0.0025, yMpu - Y_PLACA, 0.0203], preto, [px(MPU.u) + 0.0065, Y_PLACA + (yMpu - Y_PLACA) / 2, pz(MPU.v)]);
-  p.adesivo(raiz, "caixaMonitoramento_mpu6050", [0.021, 0.016], [px(MPU.u), yMpu + 0.00081, pz(MPU.v)], desenharMpu6050);
+  // resistores, capacitor eletrolítico e o borne do SCT-013 (fios cinza descendo)
+  for (const x of [-0.0148, -0.0174, -0.02]) p.cilindro(raiz, 0.0022, 0.0062, bege, [x, Y_PLACA + 0.0013, 0.0262], "z", 12);
+  p.cilindro(raiz, 0.004, 0.0065, preto, [-0.0108, Y_PLACA + 0.00325, 0.0266], "y", 16);
+  p.cilindro(raiz, 0.0034, 0.0003, metal, [-0.0108, Y_PLACA + 0.0066, 0.0266], "y", 16);
+  const sct = borne(-0.0264, 0.0265, "-x");
 
-  // HW-550 (MAX6675) com o borne grande do termopar na ponta +Z
-  const yHw = Y_PLACA + 0.0062;
-  p.bloco(raiz, [0.0158, 0.0016, 0.0245], azul, [px(0.45), yHw, pz(0.555)]);
-  p.bloco(raiz, [0.0128, yHw - Y_PLACA, 0.0025], preto, [px(0.45), Y_PLACA + (yHw - Y_PLACA) / 2, pz(0.555) - 0.0095]);
-  p.adesivo(raiz, "caixaMonitoramento_hw550", [0.0245, 0.0158], [px(0.45), yHw + 0.00081, pz(0.555)], desenharHw550);
-  borne(0.45, 0.665, "+z", { passo: 0.0065, altura: 0.012, y0: yHw + 0.0008 });
+  // conectores: MPU-6050 (deitado, à esquerda da placa), LCD (em pé, ao lado do ESP32) e, embaixo, os dos sensores
+  const entradasMpu = conector(-0.0145, Y_PLACA + 0.00125, -0.011, 4, "-z", 0.014);
+  conector(DISPLAY.x, Y_PLACA + 0.00425, DISPLAY.z, 4, "+y");
+  const sensoresA = conector(-0.034, Y_PLACA + 0.00425, 0.002, 4, "-x");
+  const sensoresB = conector(-0.034, Y_PLACA + 0.00425, 0.0145, 4, "-x");
 
-  // resistores e capacitor eletrolítico ao lado do HW-550
-  for (const u of [0.565, 0.6, 0.635]) p.cilindro(raiz, 0.0022, 0.0062, bege, [px(u), Y_PLACA + 0.0013, pz(0.49)], "z", 12);
-  p.cilindro(raiz, 0.0052, 0.0085, preto, [px(0.665), Y_PLACA + 0.0028, pz(0.5)], "z", 16);
+  // MPU-6050 (GY-521) sobre dois espaçadores, com a barra de pinos na borda de baixo e o LED verde aceso
+  p.bloco(raiz, [0.016, 0.0016, 0.021], azul, [MPU.x, MPU.y, MPU.z]);
+  for (const s of [-1, 1]) p.cilindro(raiz, 0.003, MPU.y - E, preto, [MPU.x + 0.0055, E + (MPU.y - E) / 2, MPU.z + s * 0.0085]);
+  p.bloco(raiz, [0.0025, 0.0025, 0.0203], preto, [MPU.x - 0.0065, MPU.y - 0.00205, MPU.z]);
+  p.adesivo(raiz, "caixaMonitoramento_mpu6050", [0.021, 0.016], [MPU.x, MPU.y + 0.0009, MPU.z], desenharMpu6050, { pxPorM: PX_POR_M_PLACAS });
+  const matLed = new StandardMaterial("caixaMonitoramento_ledMpu", p.scene);
+  matLed.emissiveColor = new Color3(0.25, 1, 0.35);
+  matLed.disableLighting = true;
+  p.bloco(raiz, [0.0012, 0.0006, 0.0018], matLed, [MPU.x - 0.0022, MPU.y + 0.0011, MPU.z + 0.0058]);
 
-  // cabos que entram pelo prensa-cabo da parede -Z: dois brancos (sensores) e um preto (alimentação). Do lado
-  // de fora vão juntos num eletroduto corrugado preto, que faz a curva e desce até o prensa-cabo do tampo
-  const yFuro = Y_FURO;
-  p.cilindro(raiz, 0.018, 0.003, preto, [X_FURO, yFuro, -L / 2 - 0.0015], "z", 6); // porca de fora
-  p.cilindro(raiz, 0.0145, 0.007, preto, [X_FURO, yFuro, -L / 2 - 0.0065], "z", 20); // cúpula
-  p.cilindro(raiz, 0.018, 0.0025, preto, [X_FURO, yFuro, -L / 2 + E + 0.00125], "z", 6); // contraporca de dentro
-  const curva = Curve3.CreateCatmullRomSpline(
-    [
-      [X_FURO, yFuro, -L / 2 - 0.008],
-      [X_FURO, yFuro, -L / 2 - 0.013],
-      [X_FURO, yFuro - 0.007, Z_PRENSA_CABO + 0.006],
-      [X_FURO, 0.012, Z_PRENSA_CABO],
-      [X_FURO, 0.004, Z_PRENSA_CABO],
-    ].map((v) => new Vector3(...v)),
-    24,
-  ).getPoints();
-  const eletroduto = MeshBuilder.CreateTube(
-    "caixaMonitoramento_eletroduto",
-    // anéis do corrugado: o raio sobe e desce a cada 3 mm do caminho
-    { path: curva, radiusFunction: (_, d) => 0.0052 + 0.0007 * Math.abs(Math.sin((d * Math.PI) / 0.003)), tessellation: 14, cap: Mesh.CAP_ALL },
-    p.scene,
-  );
-  eletroduto.material = p.material("#24272b", { rugosidade: 0.55 });
-  eletroduto.parent = raiz;
-  // do lado de dentro, os cabos saem da contraporca e se abrem até os bornes
-  const entrada = (x) => [[x, yFuro, -L / 2 + E - 0.001], [x, yFuro, -L / 2 + E + 0.007]];
-  // fios coloridos da ponta do cabo até a entrada de cada borne (chegando de frente, 4 mm antes)
+  // fios do MPU-6050 (VCC, GND, SCL, SDA): descem em laço pela esquerda e voltam ao conector da placa
+  ["#c62828", "#141619", "#f2c51c", "#ef7d1a"].forEach((hex, i) => {
+    const z = MPU.z + (i - 3.5) * 0.00254;
+    const ate = entradasMpu[i];
+    p.cabo(
+      raiz,
+      [
+        [MPU.x - 0.0065, MPU.y - 0.0035, z],
+        [MPU.x - 0.012, MPU.y - 0.004, z - 0.002],
+        [-0.03, 0.011 + i * 0.0012, -0.0365 + i * 0.0016],
+        [-0.035, 0.0115, -0.029],
+        [-0.025, 0.0105, -0.022],
+        [ate[0], ate[1], ate[2] - 0.004],
+        ate,
+      ],
+      0.0007,
+      fio(hex),
+    );
+  });
+
+  // fios coloridos da ponta do cabo até a entrada de cada via (chegando de frente, 4 mm antes)
   const condutores = (de, ate, sentido) =>
     ate.forEach((pt, i) => {
       const frente = pt.map((c, j) => c + SENTIDOS[sentido][j] * 0.004);
       p.cabo(raiz, [de, [(de[0] + frente[0]) / 2, de[1] + 0.002, (de[2] + frente[2]) / 2], frente, pt], 0.0007, cores[i % cores.length]);
     });
 
-  const fimA = [px(0.43), Y_PLACA + 0.004, pz(0.12)];
-  p.cabo(raiz, [...entrada(px(0.38)), [px(0.4), 0.014, pz(0.07)], fimA], 0.0023, caboBranco);
-  condutores(fimA, topo, "-z");
+  // prensa-cabo da malha na parede da esquerda; de dentro, dois cabos brancos descem até os conectores de baixo
+  p.cilindro(raiz, 0.018, 0.003, preto, [X_FURO, Y_FURO, -L / 2 - 0.0015], "z", 6); // porca de fora
+  p.cilindro(raiz, 0.0145, 0.007, preto, [X_FURO, Y_FURO, -L / 2 - 0.0065], "z", 20); // cúpula
+  p.cilindro(raiz, 0.018, 0.0025, preto, [X_FURO, Y_FURO, -L / 2 + E + 0.00125], "z", 6); // contraporca de dentro
+  const entrada = (x) => [[x, Y_FURO, -L / 2 + E - 0.001], [x, Y_FURO, -L / 2 + E + 0.007]];
+  const fimA = [-0.0405, Y_PLACA - 0.0004, -0.012];
+  p.cabo(raiz, [...entrada(X_FURO - 0.002), [-0.016, 0.017, -0.031], [-0.034, 0.012, -0.026], fimA], 0.0023, caboBranco);
+  condutores(fimA, sensoresA, "-x");
+  const fimB = [-0.0428, Y_PLACA - 0.0004, 0.005];
+  p.cabo(raiz, [...entrada(X_FURO + 0.002), [-0.02, 0.02, -0.035], [-0.04, 0.013, -0.028], [-0.0435, 0.008, -0.01], fimB], 0.0021, caboBranco);
+  condutores(fimB, sensoresB, "-x");
 
-  const fimB = [px(0.13), Y_PLACA + 0.005, pz(0.31)];
-  p.cabo(raiz, [...entrada(px(0.41)), [px(0.24), 0.02, pz(0.09)], [px(0.1), 0.012, pz(0.2)], fimB], 0.0023, caboBranco);
-  condutores(fimB, esquerda, "-x");
-
-  const fimC = [px(0.66), Y_PLACA + 0.004, pz(0.64)];
-  p.cabo(raiz, [...entrada(px(0.44)), [px(0.62), 0.022, pz(0.1)], [px(0.75), 0.012, pz(0.24)], [px(0.76), Y_PLACA + 0.004, pz(0.5)], fimC], 0.0019, caboPreto);
-  condutores(fimC, alimentacao, "+z");
-
-  // abraçadeira prendendo os três cabos logo depois da parede
-  p.bloco(raiz, [0.0125, 0.0058, 0.0022], caboPreto, [px(0.41), yFuro, -L / 2 + E + 0.0048]);
+  // fios cinza do SCT-013: do borne até o furo da parede de baixo, por onde sai o cabo preto
+  for (const pt of sct) {
+    p.cabo(raiz, [pt, [pt[0] - 0.004, pt[1], pt[2]], [-0.0405, 0.012, pt[2]], [-0.046, SCT.y - 0.002, SCT.z], [-W / 2 + E - 0.001, SCT.y, SCT.z]], 0.0015, caboCinza);
+  }
+  p.cilindro(raiz, 0.009, 0.004, preto, [-W / 2 - 0.002, SCT.y, SCT.z], "x", 6); // prensa-cabo de baixo
 }
 
-/** Tampa com LCD, filha da dobradiça (borda +X do topo). Devolve o LCD. */
+/** Cano galvanizado do tampo do cabeçote, abraçadeiras, prensa-cabos do tampo e os cabos de fora da caixa. */
+function montarSuporte(p, base) {
+  const aco = p.material("#a3a9b0", { metal: 1, rugosidade: 0.42 });
+  const preto = p.material("#1b1d20", { rugosidade: 0.45 });
+  const topo = W / 2 + 0.09;
+  p.cilindro(base, 2 * R_CANO, topo - X_TAMPO, aco, [(X_TAMPO + topo) / 2, Y_CANO, 0], "x", 24);
+  p.cilindro(base, 0.05, 0.004, aco, [X_TAMPO + 0.002, Y_CANO, 0], "x", 32); // flange no tampo
+  p.cilindro(base, 0.029, 0.032, aco, [X_TAMPO + 0.03, Y_CANO, 0], "x", 24); // luva
+  p.cilindro(base, 0.027, 0.014, aco, [topo, Y_CANO, 0], "x", 24); // tampão
+  for (const x of [-0.03, 0.03]) {
+    const anel = MeshBuilder.CreateTorus("caixaMonitoramento_abracadeira", { diameter: 2 * R_CANO + 0.003, thickness: 0.003, tessellation: 24 }, p.scene);
+    anel.rotation.z = Math.PI / 2;
+    anel.position.set(x, Y_CANO, 0);
+    anel.material = aco;
+    anel.parent = base;
+  }
+
+  // prensa-cabo do tampo (por baixo sobem os cabos dos sensores) e a malha trançada até a lateral da caixa
+  const [px, py, pz] = paraLocal(PRENSA_CABO_TAMPO);
+  p.cilindro(base, 0.017, 0.003, preto, [px + 0.0015, py, pz], "x", 6);
+  p.cilindro(base, 0.0135, 0.0075, preto, [px + 0.00375, py, pz], "x");
+  p.cabo(
+    base,
+    [
+      [X_FURO, Y_FURO, -L / 2 - 0.0095],
+      [X_FURO, Y_FURO, -L / 2 - 0.018],
+      [X_FURO - 0.012, Y_FURO, pz + 0.006],
+      [X_FURO - 0.035, Y_FURO, pz],
+      [px + 0.006, py, pz],
+    ],
+    // malha trançada: o raio sobe e desce a cada 2 mm do caminho
+    (_, d) => 0.0055 + 0.0005 * Math.abs(Math.sin((d * Math.PI) / 0.002)),
+    p.material("#202326", { rugosidade: 0.5 }),
+    "caixaMonitoramento_malha",
+  );
+
+  // cabo preto do SCT-013: sai por baixo, à direita, e desce até um prensa-cabo pequeno no tampo
+  p.cabo(base, [[-W / 2 - 0.004, SCT.y, SCT.z], [-W / 2 - 0.025, SCT.y + 0.003, SCT.z + 0.003], [X_TAMPO + 0.02, SCT.y, SCT.z + 0.002], [X_TAMPO + 0.005, SCT.y, SCT.z]], 0.0021, preto);
+  p.cilindro(base, 0.012, 0.0025, preto, [X_TAMPO + 0.00125, SCT.y, SCT.z], "x", 6);
+  p.cilindro(base, 0.009, 0.005, preto, [X_TAMPO + 0.004, SCT.y, SCT.z], "x");
+
+  for (const m of base.getChildMeshes(false)) m.isPickable = false;
+}
+
+/** Tampa com o LCD e a janela da placa, filha da dobradiça (borda de cima). Devolve o LCD. */
 function montarTampa(p, dobradica) {
-  const prata = p.material("#b7bbc0", { metal: 0.35, rugosidade: 0.45 }); // PLA "silk" prateado
+  const cinza = p.glitter;
   const preto = p.material("#141619", { rugosidade: 0.4 });
+  const furo = p.material("#141618", { rugosidade: 0.9 });
   const metal = p.material("#cfd3d8", { metal: 1, rugosidade: 0.3 });
   const verdePcb = p.material("#1e7a3c", { rugosidade: 0.45 });
   const azul = p.material("#2058c9", { rugosidade: 0.4 });
-  const xCentro = -W / 2; // a dobradiça fica na borda +X da tampa
-  const xLcd = -0.0275; // centro da janela do LCD: 27,5 mm da borda +X
+  const xLcd = -0.026; // centro do LCD: 26 mm da borda de cima
+  const jc = JANELA.cima - W / 2; // janela em coordenadas da dobradiça
+  const jb = JANELA.baixo - W / 2;
 
-  p.bloco(dobradica, [W, T, L], prata, [xCentro, T / 2, 0]);
-  p.adesivo(dobradica, "caixaMonitoramento_tampa", [L, W], [xCentro, T + 0.00012, 0], desenharTampa, { metal: 0.35, rugosidade: 0.45 });
-  for (const sx of [-0.0058, -(W - 0.0058)]) {
-    for (const sz of [-1, 1]) p.cilindro(dobradica, 0.0056, 0.0009, metal, [sx, T + 0.00045, sz * (L / 2 - 0.0058)]);
+  // tampa: parte de cima (LCD), faixa de baixo e as laterais da janela
+  p.bloco(dobradica, [-jc, T, L], cinza, [jc / 2, T / 2, 0]);
+  p.bloco(dobradica, [W + jb, T, L], cinza, [(jb - W) / 2, T / 2, 0]);
+  for (const s of [-1, 1]) p.bloco(dobradica, [jc - jb, T, L / 2 - JANELA.z], cinza, [(jc + jb) / 2, T / 2, (s * (L / 2 + JANELA.z)) / 2]);
+  // parafusos Phillips nos cantos
+  for (const x of [-0.0045, -(W - 0.0045)]) {
+    for (const s of [-1, 1]) {
+      const z = s * (L / 2 - 0.0045);
+      p.cilindro(dobradica, 0.0055, 0.001, metal, [x, T + 0.0005, z]);
+      p.bloco(dobradica, [0.0032, 0.0003, 0.0006], furo, [x, T + 0.00105, z]);
+      p.bloco(dobradica, [0.0006, 0.0003, 0.0032], furo, [x, T + 0.00105, z]);
+    }
   }
-  // LCD: moldura preta saliente e o vidro com a imagem
-  p.bloco(dobradica, [0.025, 0.0014, 0.0715], preto, [xLcd, T + 0.0007, 0]);
-  const tela = p.adesivo(dobradica, "caixaMonitoramento_lcd", [0.0645, 0.0165], [xLcd, T + 0.00145, 0], () => {}, { brilho: true });
+  // LCD: moldura preta no recorte da tampa e o vidro com a imagem
+  p.bloco(dobradica, [0.0254, 0.0006, 0.0712], preto, [xLcd, T + 0.0003, 0]);
+  const tela = p.adesivo(dobradica, "caixaMonitoramento_lcd", [0.0645, 0.0165], [xLcd, T + 0.0007, 0], () => {}, { brilho: true });
 
   // lado de dentro: corpo do LCD, placa verde, módulo I²C com o trimpot e a barra de 4 pinos do cabo
   p.bloco(dobradica, [0.0245, 0.0062, 0.0712], preto, [xLcd, -0.0031, 0]);
-  p.bloco(dobradica, [0.036, 0.0016, 0.08], verdePcb, [xLcd, -0.007, 0]);
-  p.bloco(dobradica, [0.019, 0.0016, 0.042], preto, [xLcd + 0.0062, -0.0118, -0.012]);
-  p.bloco(dobradica, [0.0026, 0.0032, 0.04], preto, [xLcd + 0.0158, -0.0094, -0.012]);
-  p.bloco(dobradica, [0.0066, 0.0045, 0.0066], azul, [xLcd + 0.0062, -0.0148, 0.0035]);
-  p.bloco(dobradica, [0.0105, 0.0026, 0.0026], preto, [xLcd + 0.0062, -0.0139, -0.0315]);
+  p.bloco(dobradica, [0.034, 0.0016, 0.08], verdePcb, [xLcd, -0.007, 0]);
+  p.bloco(dobradica, [0.019, 0.0016, 0.042], preto, [xLcd + 0.0062, -0.0118, 0.012]);
+  p.bloco(dobradica, [0.0026, 0.0032, 0.04], preto, [xLcd + 0.0158, -0.0094, 0.012]);
+  p.bloco(dobradica, [0.0066, 0.0045, 0.0066], azul, [xLcd + 0.0062, -0.0148, -0.0035]);
+  p.bloco(dobradica, [0.0105, 0.0026, 0.0026], preto, [xLcd + 0.0062, -0.0139, 0.0315]);
 
   return {
     escrever(linhas) {
@@ -606,18 +687,15 @@ function montarTampa(p, dobradica) {
 }
 
 /**
- * Cabo de 4 vias (marrom, vermelho, laranja, amarelo) do borne +X da placa até a barra de pinos do módulo
+ * Cabo de 4 vias (roxo, branco, cinza, preto) do conector DISPLAY da placa até a barra de pinos do módulo
  * I²C na tampa. É refeito quando a tampa gira, para continuar preso nas duas pontas.
  */
 function criarCaboLcd(scene, raiz, p) {
-  const cores = ["#6d4022", "#c62828", "#ef7d1a", "#f2c51c"];
-  const PASSO = 0.00508;
-  const xBorne = px(0.62) + 0.0038 + 0.0003;
-  const inicio = [pz(0.29) - PASSO / 2, pz(0.29) + PASSO / 2, pz(0.36) - PASSO / 2, pz(0.36) + PASSO / 2].map(
-    (z) => new Vector3(xBorne, Y_PLACA + 0.003, z),
-  );
+  const cores = ["#6a3fa0", "#e9e9e9", "#8a8f96", "#141619"];
+  const PASSO = 0.00254;
+  const inicio = [0, 1, 2, 3].map((i) => new Vector3(DISPLAY.x - (i - 1.5) * PASSO, Y_PLACA + 0.0087, DISPLAY.z));
   // pinos da barra no módulo I²C (coordenadas da dobradiça, com a tampa fechada)
-  const pinosBarra = [0, 1, 2, 3].map((i) => new Vector3(-0.0275 + 0.0062 + (i - 1.5) * 0.00254, -0.0152, -0.0315));
+  const pinosBarra = [0, 1, 2, 3].map((i) => new Vector3(-0.026 + 0.0062 + (i - 1.5) * PASSO, -0.0152, 0.0315));
   const dobradica = new Vector3(W / 2, H, 0);
   const fios = cores.map((hex, i) => {
     const fio = MeshBuilder.CreateTube(
@@ -635,13 +713,7 @@ function criarCaboLcd(scene, raiz, p) {
     const fim = Vector3.TransformCoordinates(pinosBarra[i], giro).addInPlace(dobradica);
     const baixo = Vector3.TransformNormal(new Vector3(0, -1, 0), giro); // sai do pino para longe da tampa
     const a = inicio[i];
-    return Curve3.CreateCubicBezier(
-      a,
-      a.add(new Vector3(0.012, 0.03, 0)),
-      fim.add(baixo.scale(0.03)),
-      fim,
-      18,
-    ).getPoints();
+    return Curve3.CreateCubicBezier(a, a.add(new Vector3(0.004, 0.014, 0.004)), fim.add(baixo.scale(0.018)), fim, 18).getPoints();
   }
 
   return {
@@ -661,13 +733,13 @@ function criarChamadaVibracao(scene, raiz) {
   no.setEnabled(false);
   const g = GRANDEZA_POR_ID.vibracao;
   const largura = 0.085;
-  const ponta = new Vector3(px(MPU.u), MPU.y + 0.002, pz(MPU.v));
+  const ponta = new Vector3(MPU.x, MPU.y + 0.002, MPU.z);
 
   // o billboard não gira a própria posição com o pai: ela vem de uma âncora (abaixo da caixa na tela, onde
   // o X da caixa aponta para cima) e a etiqueta fica na origem dela
   const ancora = new TransformNode("caixaMonitoramento_ancoraEtiqueta", scene);
   ancora.parent = no;
-  ancora.position.set(-W / 2 - 0.024, H, 0.03);
+  ancora.position.set(-W / 2 - 0.024, H, -0.03);
   const etiqueta = MeshBuilder.CreatePlane("caixaMonitoramento_etiquetaVibracao", { width: largura, height: (largura * 240) / 640 }, scene);
   etiqueta.billboardMode = Mesh.BILLBOARDMODE_ALL;
   const tex = new DynamicTexture("tex_caixaMonitoramento_etiquetaVibracao", { width: 640, height: 240 }, scene, true);
@@ -734,44 +806,6 @@ function ruido(ctx, w, h, n, cores) {
   }
 }
 
-/** Tampa prateada impressa em 3D, com os dizeres em baixo-relevo (como na foto). */
-function desenharTampa(ctx, w, h) {
-  const mm = h / (W * 1000);
-  ctx.fillStyle = "#b3b7bc";
-  ctx.fillRect(0, 0, w, h);
-  // linhas de impressão em diagonal e o brilho do filamento "silk"
-  ctx.strokeStyle = "rgba(255,255,255,0.07)";
-  ctx.lineWidth = 1;
-  for (let d = -h; d < w; d += 3) {
-    ctx.beginPath();
-    ctx.moveTo(d, h);
-    ctx.lineTo(d + h, 0);
-    ctx.stroke();
-  }
-  ruido(ctx, w, h, 5000, ["rgba(255,255,255,0.55)", "rgba(90,95,102,0.35)", "rgba(255,255,255,0.3)"]);
-
-  const gravar = (texto, yMm, larguraFracao, alturaMaxMm) => {
-    let tamanho = alturaMaxMm * mm * 1.38;
-    ctx.font = `900 ${tamanho}px "Arial Black", "Segoe UI Black", Arial, sans-serif`;
-    const largura = ctx.measureText(texto).width;
-    tamanho = Math.min(tamanho, (tamanho * larguraFracao * w) / largura);
-    ctx.font = `900 ${tamanho}px "Arial Black", "Segoe UI Black", Arial, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const y = yMm * mm;
-    // baixo-relevo: sombra na borda de cima, luz na de baixo
-    ctx.fillStyle = "rgba(60,64,70,0.75)";
-    ctx.fillText(texto, w / 2 - 1, y - 1.5);
-    ctx.fillStyle = "rgba(255,255,255,0.6)";
-    ctx.fillText(texto, w / 2 + 1, y + 1.5);
-    ctx.fillStyle = "#8f949a";
-    ctx.fillText(texto, w / 2, y);
-  };
-  gravar("SENAI SÃO CARLOS", 8, 0.66, 7);
-  gravar("SISTEMA DE", 50, 0.44, 7.5);
-  gravar("MONITORAMENTO", 62, 0.82, 8.5);
-}
-
 /** LCD 16×2 com luz de fundo azul e caracteres em matriz de pontos 5×8. */
 function desenharLcd(ctx, w, h, linhas) {
   ctx.fillStyle = "#1d3fe0";
@@ -819,70 +853,83 @@ function pinos(ctx, x0, y, n, passo, raio = 2.6) {
   }
 }
 
+/** Placa branca do módulo IoT com o letreiro (como na foto). */
+function desenharPlaca(ctx, w, h) {
+  const mm = w / (PLACA.largura * 1000);
+  // posição no desenho a partir das coordenadas da caixa
+  const dx = (z) => (z - (PLACA.z - PLACA.largura / 2)) * 1000 * mm;
+  const dy = (x) => (PLACA.x + PLACA.altura / 2 - x) * 1000 * mm;
+  ctx.fillStyle = "#efede7";
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "rgba(150,150,140,0.35)"; // trilhas por baixo da máscara
+  ctx.lineWidth = 0.5 * mm;
+  for (let i = 0; i < 6; i++) {
+    ctx.beginPath();
+    ctx.moveTo(dx(0.004), dy(-0.012 - i * 0.003));
+    ctx.lineTo(dx(-0.002), dy(-0.012 - i * 0.003));
+    ctx.lineTo(dx(-0.002), dy(-0.034));
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#3a3d42";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `700 ${1.9 * mm}px Arial, sans-serif`;
+  ctx.fillText("SENAI", dx(0.002), 2.4 * mm);
+  ctx.fillText("MÓDULO IOT", dx(0.022), 2.4 * mm);
+  ctx.font = `700 ${1.3 * mm}px Arial, sans-serif`;
+  ctx.fillText("MAX6675_ENCODER", dx(0.012), dy(-0.0372));
+  ctx.fillText("SCT013", dx(0.0265), dy(-0.0218));
+  const vertical = (texto, x, y) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText(texto, 0, 0);
+    ctx.restore();
+  };
+  vertical("MPU6050", dx(-0.0026), dy(-0.0175));
+  vertical("DISPLAY", dx(0.0026), dy(-0.0235));
+}
+
 function desenharEsp32(ctx, w, h) {
   ctx.fillStyle = "#16181b";
   ctx.fillRect(0, 0, w, h);
-  pinos(ctx, w * 0.1, h * 0.08, 8, w * 0.115, 3);
-  pinos(ctx, w * 0.1, h * 0.92, 8, w * 0.115, 3);
+  for (let i = 0; i < 8; i++) for (const x of [w * 0.08, w * 0.92]) pinos(ctx, x, h * (0.2 + i * 0.1), 1, 0, w * 0.035);
   ctx.fillStyle = "#2b2e33";
-  ctx.fillRect(w * 0.36, h * 0.28, w * 0.26, h * 0.44);
+  ctx.fillRect(w * 0.3, h * 0.48, w * 0.4, h * 0.3);
   ctx.fillStyle = "#9aa1aa";
-  ctx.font = `600 ${h * 0.09}px Arial, sans-serif`;
+  ctx.font = `600 ${h * 0.06}px Arial, sans-serif`;
   ctx.textAlign = "center";
-  ctx.fillText("ESP32-C3", w * 0.49, h * 0.52);
+  ctx.textBaseline = "middle";
+  ctx.fillText("ESP32-C3", w * 0.5, h * 0.63);
   ctx.fillStyle = "#3b3f46"; // antena cerâmica
-  ctx.fillRect(w * 0.04, h * 0.3, w * 0.1, h * 0.4);
+  ctx.fillRect(w * 0.3, h * 0.86, w * 0.4, h * 0.1);
   ctx.fillStyle = "#e23b2e"; // LED
-  ctx.fillRect(w * 0.3, h * 0.2, w * 0.05, h * 0.06);
-  ctx.fillStyle = "#c9ccd1";
-  ctx.font = `700 ${h * 0.11}px Arial, sans-serif`;
-  ctx.fillText("C3", w * 0.2, h * 0.2);
+  ctx.fillRect(w * 0.22, h * 0.26, w * 0.07, h * 0.04);
 }
 
 function desenharMpu6050(ctx, w, h) {
   ctx.fillStyle = "#1f56b8";
   ctx.fillRect(0, 0, w, h);
-  // pinos na borda +X (topo do desenho)
-  pinos(ctx, w * 0.08, h * 0.1, 8, w * 0.12, 3.4);
+  // pinos na borda de baixo, com os nomes em cima
+  pinos(ctx, w * 0.08, h * 0.88, 8, w * 0.12, w * 0.022);
   ctx.fillStyle = "#eef3ff";
   ctx.font = `600 ${h * 0.075}px Arial, sans-serif`;
   ctx.textAlign = "center";
-  ["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"].forEach((t, i) => ctx.fillText(t, w * 0.08 + i * w * 0.12, h * 0.25));
-  ctx.fillStyle = "#121417";
-  ctx.fillRect(w * 0.44, h * 0.42, w * 0.17, h * 0.22);
-  ctx.fillStyle = "#e0a32a"; // capacitor amarelo
-  ctx.fillRect(w * 0.18, h * 0.5, w * 0.08, h * 0.12);
-  ctx.fillStyle = "#eef3ff";
-  ctx.font = `700 ${h * 0.12}px Arial, sans-serif`;
-  ctx.fillText("MPU-6050", w * 0.5, h * 0.84);
-  ctx.strokeStyle = "#eef3ff";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(w * 0.08, h * 0.88, h * 0.06, 0, 2 * Math.PI);
-  ctx.arc(w * 0.92, h * 0.88, h * 0.06, 0, 2 * Math.PI);
-  ctx.stroke();
-}
-
-function desenharHw550(ctx, w, h) {
-  ctx.fillStyle = "#1f56b8";
-  ctx.fillRect(0, 0, w, h);
-  // pinos na ponta -Z (esquerda do desenho)
-  for (let i = 0; i < 5; i++) pinos(ctx, w * 0.07, h * 0.14 + i * h * 0.18, 1, 0, 3.4);
-  ctx.fillStyle = "#eef3ff";
-  ctx.font = `600 ${h * 0.09}px Arial, sans-serif`;
-  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ["SO", "CS", "SCK", "VCC", "GND"].forEach((t, i) => ctx.fillText(t, w * 0.13, h * 0.14 + i * h * 0.18));
-  ctx.fillStyle = "#121417"; // MAX6675 (SOIC-8)
-  ctx.fillRect(w * 0.42, h * 0.32, w * 0.2, h * 0.36);
-  ctx.fillStyle = "#9aa1aa";
-  for (let i = 0; i < 4; i++) {
-    ctx.fillRect(w * 0.44 + i * w * 0.045, h * 0.27, w * 0.02, h * 0.05);
-    ctx.fillRect(w * 0.44 + i * w * 0.045, h * 0.68, w * 0.02, h * 0.05);
-  }
+  ["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"].forEach((t, i) => ctx.fillText(t, w * 0.08 + i * w * 0.12, h * 0.73));
+  ctx.fillStyle = "#121417";
+  ctx.fillRect(w * 0.42, h * 0.3, w * 0.17, h * 0.24);
+  ctx.fillStyle = "#e0a32a"; // capacitor amarelo
+  ctx.fillRect(w * 0.18, h * 0.34, w * 0.08, h * 0.12);
   ctx.fillStyle = "#eef3ff";
-  ctx.font = `700 ${h * 0.13}px Arial, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.fillText("HW-550", w * 0.52, h * 0.88);
-  ctx.fillText("+  −", w * 0.86, h * 0.5);
+  ctx.font = `700 ${h * 0.11}px Arial, sans-serif`;
+  ctx.fillText("GY-521", w * 0.5, h * 0.14);
+  // furos de fixação nos cantos de cima
+  ctx.strokeStyle = "#eef3ff";
+  ctx.lineWidth = w * 0.008;
+  for (const x of [w * 0.095, w * 0.905]) {
+    ctx.beginPath();
+    ctx.arc(x, h * 0.16, h * 0.07, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
 }
