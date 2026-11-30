@@ -22,13 +22,13 @@ import { criarPainelMedida, enquadrarAoLado } from "../ui/painelMedida.js";
 import { criarDestaque, curvas, pontoDoVoo } from "./destaque.js";
 import { criarEmissor } from "../util/emissor.js";
 
-// Caixa do sistema de monitoramento (SENAI São Carlos), presa num cano vertical que sai do tampo do cabeçote,
-// virada para o operador. Modelada a partir da foto da caixa real: caixa impressa em 3D em PLA cinza com
-// brilho, quatro parafusos na tampa, o LCD 16×2 em cima (mostra as leituras) e, embaixo, uma janela que deixa
-// ver a placa do módulo IoT com o ESP32-C3 Super Mini, o MPU-6050 (em cima, à esquerda), os resistores, o
-// capacitor, o borne do SCT-013 e os conectores dos sensores. Os cabos dos sensores chegam por uma malha
-// trançada preta que sobe do prensa-cabo do tampo e entra pela lateral esquerda; o cabo do SCT-013 sai por
-// baixo, à direita.
+// Caixa do sistema de monitoramento (SENAI São Carlos), presa no eletroduto que passa ao lado do cabeçote, fora
+// do torno (sai do piso e sobe até a eletrocalha do teto), virada para o operador. Modelada a partir da foto da
+// caixa real: caixa impressa em 3D em PLA cinza com brilho, quatro parafusos na tampa, o LCD 16×2 em cima
+// (mostra as leituras) e, embaixo, uma janela que deixa ver a placa do módulo IoT com o ESP32-C3 Super Mini, o
+// MPU-6050 (em cima, à esquerda), os resistores, o capacitor, o borne do SCT-013 e os conectores dos sensores.
+// Os cabos dos sensores saem do prensa-cabo do tampo do cabeçote numa malha trançada preta que entra por baixo
+// da caixa, à esquerda; o cabo do SCT-013 faz o mesmo caminho e entra por baixo, à direita.
 // Clicar nela (ou no balão da vibração) traz a caixa para a frente da tela com a tampa aberta (virada para
 // cima, presa pelo cabo de 4 vias do LCD) e o painel com os dados da vibração ao lado, com os efeitos da vista
 // de perto (destaque.js: arco no voo, pulo e onda na chegada, foco de luz e zoom da cena de trás); arrastar
@@ -45,9 +45,14 @@ const TOPO_CABECOTE = 1.328; // y do tampo do cabeçote
  * trançada sobe até a lateral da caixa.
  */
 export const PRENSA_CABO_TAMPO = [-1.3625, TOPO_CABECOTE, 0.268];
+const PRENSA_SCT = [-1.37, TOPO_CABECOTE, 0.235]; // prensa-cabo pequeno do cabo do SCT-013, ao lado
+// eletroduto (cano de 1/2"): ao lado do cabeçote (o torno acaba em x ≈ −1,44), do piso até a eletrocalha do
+// teto (em x = −2,9 no mundo, a 4,75 m: sala.js)
+const ELETRODUTO = { x: -1.62, z: 0.5, yCurva: 4.62, xCalha: -2.9, yCalha: 4.75 };
+const R_CANO = 0.0107;
 
 export const CAIXA = {
-  posicao: [-1.2835, 1.448, 0.244], // centro da face de trás, encostada no cano (no mundo)
+  posicao: [ELETRODUTO.x, 1.45, ELETRODUTO.z + R_CANO + 0.002], // centro da face de trás, encostada no cano
   altura: 0.1, // X local
   largura: 0.088, // Z local
   fundura: 0.048, // Y local, sem a tampa
@@ -76,12 +81,9 @@ const Y_PLACA = E + 0.0046; // face de cima da placa branca (sobre espaçadores)
 const PLACA = { x: -0.0215, z: 0.0127, altura: 0.033, largura: 0.0382 }; // placa do módulo IoT
 const ESP = { x: -0.0197, z: 0.0124 }; // ESP32-C3 Super Mini, USB-C para cima
 const MPU = { x: -0.001, z: -0.0214, y: E + 0.0065 }; // MPU-6050 (o sensor de vibração), pinos em baixo
-const X_FURO = -0.004; // furo da malha dos cabos na parede da esquerda (-Z), com prensa-cabo
-const Y_FURO = PRENSA_CABO_TAMPO[2] - CAIXA.posicao[2]; // na mesma vertical do prensa-cabo do tampo
-const SCT = { y: 0.018, z: 0.0265 }; // furo do cabo do SCT-013 na parede de baixo
-const R_CANO = 0.0107; // cano de 1/2"
+const MALHA = { y: 0.024, z: -0.02 }; // furo da malha dos cabos na parede de baixo (à esquerda), com prensa-cabo
+const SCT = { y: 0.018, z: 0.0265 }; // furo do cabo do SCT-013 na parede de baixo (à direita)
 const Y_CANO = -(R_CANO + 0.002); // centro do cano, atrás da caixa
-const X_TAMPO = TOPO_CABECOTE - CAIXA.posicao[1]; // tampo do cabeçote, no X local
 const DISPLAY = { x: -0.0148, z: 0.001 }; // conector do LCD na placa (4 vias na vertical)
 
 /**
@@ -467,8 +469,8 @@ function montarCorpo(p, raiz) {
   }
   // suporte atrás, encostado no cano
   p.bloco(raiz, [0.06, 0.002, 0.026], cinza, [0, -0.001, 0]);
-  // furos: malha dos cabos (parede da esquerda) e cabo do SCT-013 (parede de baixo)
-  p.cilindro(raiz, 0.011, E + 0.0006, furo, [X_FURO, Y_FURO, -L / 2 + E / 2], "z");
+  // furos na parede de baixo: malha dos cabos e cabo do SCT-013
+  p.cilindro(raiz, 0.011, E + 0.0006, furo, [-W / 2 + E / 2, MALHA.y, MALHA.z], "x");
   p.cilindro(raiz, 0.0065, E + 0.0006, furo, [-W / 2 + E / 2, SCT.y, SCT.z], "x");
 
   // placa branca do módulo IoT, sobre espaçadores, com três parafusos
@@ -570,16 +572,16 @@ function montarCorpo(p, raiz) {
       p.cabo(raiz, [de, [(de[0] + frente[0]) / 2, de[1] + 0.002, (de[2] + frente[2]) / 2], frente, pt], 0.0007, cores[i % cores.length]);
     });
 
-  // prensa-cabo da malha na parede da esquerda; de dentro, dois cabos brancos descem até os conectores de baixo
-  p.cilindro(raiz, 0.018, 0.003, preto, [X_FURO, Y_FURO, -L / 2 - 0.0015], "z", 6); // porca de fora
-  p.cilindro(raiz, 0.0145, 0.007, preto, [X_FURO, Y_FURO, -L / 2 - 0.0065], "z", 20); // cúpula
-  p.cilindro(raiz, 0.018, 0.0025, preto, [X_FURO, Y_FURO, -L / 2 + E + 0.00125], "z", 6); // contraporca de dentro
-  const entrada = (x) => [[x, Y_FURO, -L / 2 + E - 0.001], [x, Y_FURO, -L / 2 + E + 0.007]];
+  // prensa-cabo da malha na parede de baixo; de dentro, dois cabos brancos sobem em laço e voltam aos conectores
+  p.cilindro(raiz, 0.018, 0.003, preto, [-W / 2 - 0.0015, MALHA.y, MALHA.z], "x", 6); // porca de fora
+  p.cilindro(raiz, 0.0145, 0.007, preto, [-W / 2 - 0.0065, MALHA.y, MALHA.z], "x", 20); // cúpula
+  p.cilindro(raiz, 0.018, 0.0025, preto, [-W / 2 + E + 0.00125, MALHA.y, MALHA.z], "x", 6); // contraporca de dentro
+  const entrada = (z) => [[-W / 2 + E - 0.001, MALHA.y, z], [-W / 2 + E + 0.007, MALHA.y, z]];
   const fimA = [-0.0405, Y_PLACA - 0.0004, -0.012];
-  p.cabo(raiz, [...entrada(X_FURO - 0.002), [-0.016, 0.017, -0.031], [-0.034, 0.012, -0.026], fimA], 0.0023, caboBranco);
+  p.cabo(raiz, [...entrada(MALHA.z - 0.002), [-0.03, 0.02, -0.032], [-0.036, 0.012, -0.024], fimA], 0.0023, caboBranco);
   condutores(fimA, sensoresA, "-x");
   const fimB = [-0.0428, Y_PLACA - 0.0004, 0.005];
-  p.cabo(raiz, [...entrada(X_FURO + 0.002), [-0.02, 0.02, -0.035], [-0.04, 0.013, -0.028], [-0.0435, 0.008, -0.01], fimB], 0.0021, caboBranco);
+  p.cabo(raiz, [...entrada(MALHA.z + 0.002), [-0.026, 0.022, -0.036], [-0.04, 0.013, -0.028], [-0.0435, 0.008, -0.01], fimB], 0.0021, caboBranco);
   condutores(fimB, sensoresB, "-x");
 
   // fios cinza do SCT-013: do borne até o furo da parede de baixo, por onde sai o cabo preto
@@ -589,15 +591,21 @@ function montarCorpo(p, raiz) {
   p.cilindro(raiz, 0.009, 0.004, preto, [-W / 2 - 0.002, SCT.y, SCT.z], "x", 6); // prensa-cabo de baixo
 }
 
-/** Cano galvanizado do tampo do cabeçote, abraçadeiras, prensa-cabos do tampo e os cabos de fora da caixa. */
+/**
+ * Eletroduto galvanizado ao lado do torno (do piso até a eletrocalha do teto), abraçadeiras, prensa-cabos do
+ * tampo do cabeçote e os cabos de fora da caixa (malha dos sensores e cabo do SCT-013).
+ */
 function montarSuporte(p, base) {
   const aco = p.material("#a3a9b0", { metal: 1, rugosidade: 0.42 });
   const preto = p.material("#1b1d20", { rugosidade: 0.45 });
-  const topo = W / 2 + 0.09;
-  p.cilindro(base, 2 * R_CANO, topo - X_TAMPO, aco, [(X_TAMPO + topo) / 2, Y_CANO, 0], "x", 24);
-  p.cilindro(base, 0.05, 0.004, aco, [X_TAMPO + 0.002, Y_CANO, 0], "x", 32); // flange no tampo
-  p.cilindro(base, 0.029, 0.032, aco, [X_TAMPO + 0.03, Y_CANO, 0], "x", 24); // luva
-  p.cilindro(base, 0.027, 0.014, aco, [topo, Y_CANO, 0], "x", 24); // tampão
+  const { x, z, yCurva, xCalha, yCalha } = ELETRODUTO;
+  const caminho = caminhoComCurvas([[x, 0, z], [x, yCurva, z], [xCalha, yCurva, z], [xCalha, yCalha, z]], 0.08);
+  const eletroduto = MeshBuilder.CreateTube("caixaMonitoramento_eletroduto", { path: caminho, radius: R_CANO, tessellation: 20 }, p.scene);
+  eletroduto.material = aco;
+  eletroduto.isPickable = false;
+  p.cilindro(null, 0.07, 0.006, aco, [x, 0.003, z], "y", 32).isPickable = false; // flange no piso
+  for (const y of [0.9, 2.9]) p.cilindro(null, 0.029, 0.032, aco, [x, y, z], "y", 24).isPickable = false; // luvas
+  p.cilindro(base, 0.029, 0.032, aco, [-W / 2 - 0.08, Y_CANO, 0], "x", 24); // luva abaixo da caixa
   for (const x of [-0.03, 0.03]) {
     const anel = MeshBuilder.CreateTorus("caixaMonitoramento_abracadeira", { diameter: 2 * R_CANO + 0.003, thickness: 0.003, tessellation: 24 }, p.scene);
     anel.rotation.z = Math.PI / 2;
@@ -606,17 +614,20 @@ function montarSuporte(p, base) {
     anel.parent = base;
   }
 
-  // prensa-cabo do tampo (por baixo sobem os cabos dos sensores) e a malha trançada até a lateral da caixa
+  // prensa-cabos no tampo do cabeçote (por baixo sobem os cabos dos sensores e o do SCT-013); de lá, a malha
+  // trançada e o cabo do SCT-013 passam por cima da borda do cabeçote, fazem a barriga e sobem até a caixa
   const [px, py, pz] = paraLocal(PRENSA_CABO_TAMPO);
   p.cilindro(base, 0.017, 0.003, preto, [px + 0.0015, py, pz], "x", 6);
   p.cilindro(base, 0.0135, 0.0075, preto, [px + 0.00375, py, pz], "x");
   p.cabo(
     base,
     [
-      [X_FURO, Y_FURO, -L / 2 - 0.0095],
-      [X_FURO, Y_FURO, -L / 2 - 0.018],
-      [X_FURO - 0.012, Y_FURO, pz + 0.006],
-      [X_FURO - 0.035, Y_FURO, pz],
+      [-W / 2 - 0.0095, MALHA.y, MALHA.z],
+      [-W / 2 - 0.025, MALHA.y, MALHA.z],
+      [-0.105, 0, 0.03],
+      [-0.1, -0.12, 0.14],
+      [-0.088, py + 0.03, pz - 0.033],
+      [px + 0.022, py, pz],
       [px + 0.006, py, pz],
     ],
     // malha trançada: o raio sobe e desce a cada 2 mm do caminho
@@ -624,13 +635,38 @@ function montarSuporte(p, base) {
     p.material("#202326", { rugosidade: 0.5 }),
     "caixaMonitoramento_malha",
   );
-
-  // cabo preto do SCT-013: sai por baixo, à direita, e desce até um prensa-cabo pequeno no tampo
-  p.cabo(base, [[-W / 2 - 0.004, SCT.y, SCT.z], [-W / 2 - 0.025, SCT.y + 0.003, SCT.z + 0.003], [X_TAMPO + 0.02, SCT.y, SCT.z + 0.002], [X_TAMPO + 0.005, SCT.y, SCT.z]], 0.0021, preto);
-  p.cilindro(base, 0.012, 0.0025, preto, [X_TAMPO + 0.00125, SCT.y, SCT.z], "x", 6);
-  p.cilindro(base, 0.009, 0.005, preto, [X_TAMPO + 0.004, SCT.y, SCT.z], "x");
+  const [sx, sy, sz] = paraLocal(PRENSA_SCT);
+  p.cabo(
+    base,
+    [
+      [-W / 2 - 0.004, SCT.y, SCT.z],
+      [-W / 2 - 0.022, SCT.y, SCT.z + 0.003],
+      [-0.1, -0.01, 0.06],
+      [-0.095, -0.13, 0.15],
+      [-0.09, sy + 0.028, sz - 0.025],
+      [sx + 0.02, sy, sz],
+      [sx + 0.005, sy, sz],
+    ],
+    0.0021,
+    preto,
+  );
+  p.cilindro(base, 0.012, 0.0025, preto, [sx + 0.00125, sy, sz], "x", 6);
+  p.cilindro(base, 0.009, 0.005, preto, [sx + 0.004, sy, sz], "x");
 
   for (const m of base.getChildMeshes(false)) m.isPickable = false;
+}
+
+/** Caminho reto pelos pontos, com as quinas arredondadas (curvas do eletroduto). */
+function caminhoComCurvas(pontos, raio) {
+  const v = pontos.map((q) => new Vector3(...q));
+  const caminho = [v[0]];
+  for (let i = 1; i < v.length - 1; i++) {
+    const antes = v[i].subtract(v[i - 1]).normalize();
+    const depois = v[i + 1].subtract(v[i]).normalize();
+    caminho.push(...Curve3.CreateQuadraticBezier(v[i].subtract(antes.scale(raio)), v[i], v[i].add(depois.scale(raio)), 10).getPoints());
+  }
+  caminho.push(v[v.length - 1]);
+  return caminho;
 }
 
 /** Tampa com o LCD e a janela da placa, filha da dobradiça (borda de cima). Devolve o LCD. */
