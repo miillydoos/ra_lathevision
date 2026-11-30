@@ -45,10 +45,11 @@ const TOPO_CABECOTE = 1.328; // y do tampo do cabeçote
  * trançada sobe até a lateral da caixa.
  */
 export const PRENSA_CABO_TAMPO = [-1.3625, TOPO_CABECOTE, 0.268];
-const PRENSA_SCT = [-1.37, TOPO_CABECOTE, 0.235]; // prensa-cabo pequeno do cabo do SCT-013, ao lado
-// eletroduto (cano de 1/2"): ao lado do cabeçote (o torno acaba em x ≈ −1,44), do piso até a eletrocalha do
-// teto (em x = −2,9 no mundo, a 4,75 m: sala.js)
-const ELETRODUTO = { x: -1.62, z: 0.5, yCurva: 4.62, xCalha: -2.9, yCalha: 4.75 };
+const PRENSA_SCT = [-1.335, TOPO_CABECOTE, 0.295]; // prensa-cabo pequeno do cabo do SCT-013, ao lado
+// eletroduto (cano de 1/2"): encostado na lateral do cabeçote (porta lateral em x ≈ −1,415), na quina da frente
+// (z = 0,33), fora do giro da porta lateral (dobradiça em z = −0,25, raio de 0,555 m); vai do piso até a
+// eletrocalha do teto (em x = −2,9 no mundo, a 4,75 m: sala.js)
+const ELETRODUTO = { x: -1.46, z: 0.33, yCurva: 4.62, xCalha: -2.9, yCalha: 4.75 };
 const R_CANO = 0.0107;
 
 export const CAIXA = {
@@ -624,10 +625,9 @@ function montarSuporte(p, base) {
     [
       [-W / 2 - 0.0095, MALHA.y, MALHA.z],
       [-W / 2 - 0.025, MALHA.y, MALHA.z],
-      [-0.105, 0, 0.03],
-      [-0.1, -0.12, 0.14],
-      [-0.088, py + 0.03, pz - 0.033],
-      [px + 0.022, py, pz],
+      [-0.098, 0.016, 0.025],
+      [-0.096, -0.03, 0.075],
+      [px + 0.024, py, pz],
       [px + 0.006, py, pz],
     ],
     // malha trançada: o raio sobe e desce a cada 2 mm do caminho
@@ -641,9 +641,7 @@ function montarSuporte(p, base) {
     [
       [-W / 2 - 0.004, SCT.y, SCT.z],
       [-W / 2 - 0.022, SCT.y, SCT.z + 0.003],
-      [-0.1, -0.01, 0.06],
-      [-0.095, -0.13, 0.15],
-      [-0.09, sy + 0.028, sz - 0.025],
+      [-0.09, 0.008, 0.07],
       [sx + 0.02, sy, sz],
       [sx + 0.005, sy, sz],
     ],
